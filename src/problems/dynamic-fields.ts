@@ -3,7 +3,7 @@ import type { Problem } from "./types";
 export const dynamicFields: Problem = {
   id: "dynamic-fields",
   title: "동적 입력 필드",
-  category: "구조",
+  category: "폼",
   minutes: 15,
   summary: "이메일 입력칸을 늘리고 줄일 수 있는 폼을 만든다.",
   requirements: [

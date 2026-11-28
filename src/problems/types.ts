@@ -3,7 +3,9 @@ export type Category =
   | "이펙트와 비동기"
   | "커스텀 훅"
   | "UI 컴포넌트"
-  | "구조";
+  | "폼"
+  | "구조"
+  | "버그 수정";
 
 export type Problem = {
   id: string;

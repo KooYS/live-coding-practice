@@ -188,7 +188,11 @@ function Session({ problem, onReset }: { problem: Problem; onReset: () => void }
   const passedCount = results?.filter((result) => result.ok).length ?? 0;
   const allPassed = results !== null && results.length > 0 && passedCount === results.length;
   const overTime = elapsed > problem.minutes * 60;
-  const panel = (id: Tab) => (tab === id ? "flex" : "hidden") + " min-h-0 flex-col lg:flex";
+  // On small screens the panels are stacked and the inactive ones are only made invisible.
+  // display:none would leave the preview iframe without layout, breaking checks that measure elements.
+  const panel = (id: Tab) =>
+    "flex min-h-0 flex-col bg-background max-lg:absolute max-lg:inset-0 " +
+    (tab === id ? "" : "max-lg:invisible");
 
   return (
     <div className="flex h-dvh flex-col">
@@ -233,7 +237,7 @@ function Session({ problem, onReset }: { problem: Problem; onReset: () => void }
         ))}
       </nav>
 
-      <main className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)] lg:grid-rows-2">
+      <main className="relative grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)] lg:grid-rows-2">
         <section className={panel("problem") + " overflow-y-auto p-4 lg:row-span-2 lg:border-r lg:border-black/10 dark:lg:border-white/15"}>
           <p className="text-xs text-neutral-500">
             {problem.category} · 제한 {problem.minutes}분

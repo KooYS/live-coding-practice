@@ -50,6 +50,9 @@ export function recordAttempt(id: string, passed: boolean, seconds: number) {
   listeners.forEach((listener) => listener());
 }
 
+/** Quizzes share the progress store with problems under a prefixed id. */
+export const quizRecordId = (quizId: string) => "quiz:" + quizId;
+
 export const loadCode = (id: string) => localStorage.getItem(codeKey(id));
 export const saveCode = (id: string, code: string) => localStorage.setItem(codeKey(id), code);
 export const clearCode = (id: string) => localStorage.removeItem(codeKey(id));
