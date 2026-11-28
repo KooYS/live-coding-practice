@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Sandpack 2.20 loses its bundler connection when effects run twice in dev.
+  reactStrictMode: false,
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
