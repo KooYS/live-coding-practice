@@ -15,7 +15,7 @@ npm run build && npm start
 
 - Next.js App Router. Each problem is a static page at `/p/<id>`.
 - Bug-fix problems (`src/problems/bugfix/`) use the same grader: the starter runs but misbehaves.
-- Quizzes (`src/quizzes/index.ts`) are static pages at `/q/<id>`: predict console output line by line, or pick one choice. No sandbox is involved.
+- Quizzes (`src/quizzes/index.ts`) are static pages at `/q/<id>`: predict console output line by line, or pick one choice. No sandbox is involved. `node scripts/check-quizzes.mjs` runs every plain-script output quiz in Node and compares the result with the stored answer.
 - The editor and preview are [Sandpack](https://sandpack.codesandbox.io/). Code is bundled and run in an iframe served by CodeSandbox, so grading needs network access.
 - Grading does not use Sandpack's Jest runner. `src/sandbox/runtime.ts` injects a small test API (`test`, `expect`, `fn`, fake timers) and an entry file into the sandbox. Pressing 채점 bumps a version file; the sandbox rebundles, unmounts the preview, runs the checks with React Testing Library, and posts the results back.
 - Code and records (passed, attempts, best time) are stored in `localStorage`, per browser.

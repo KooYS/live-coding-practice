@@ -29,6 +29,10 @@ import { useFetch } from "./more/use-fetch";
 import { searchRace } from "./more/search-race";
 import { useThrottle } from "./more/use-throttle";
 import { bugfixProblems } from "./bugfix";
+import { moreBugfixProblems } from "./bugfix/more";
+import { jsProblems } from "./js";
+import { ui2Problems } from "./ui2";
+import { hookProblems } from "./hooks";
 
 // Within a category, problems are listed from easier to harder.
 export const problems: Problem[] = [
@@ -61,7 +65,11 @@ export const problems: Problem[] = [
   temperature,
   tree,
   cart,
+  ...ui2Problems,
+  ...hookProblems,
+  ...jsProblems,
   ...bugfixProblems,
+  ...moreBugfixProblems,
 ];
 
 export const categories: Category[] = [
@@ -71,6 +79,7 @@ export const categories: Category[] = [
   "UI 컴포넌트",
   "폼",
   "구조",
+  "JavaScript 구현",
   "버그 수정",
 ];
 

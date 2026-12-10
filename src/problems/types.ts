@@ -5,6 +5,7 @@ export type Category =
   | "UI 컴포넌트"
   | "폼"
   | "구조"
+  | "JavaScript 구현"
   | "버그 수정";
 
 export type Problem = {
