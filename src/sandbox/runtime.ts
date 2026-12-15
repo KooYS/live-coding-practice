@@ -58,6 +58,54 @@ export function expect(actual: any) {
   return { ...make(false), not: make(true) };
 }
 
+// Intervals and window/document listeners still alive after unmount are cleanup bugs.
+// ponytail: a pending one-shot setTimeout is not flagged; it ends by itself.
+// Only calls made from the user's /App.tsx count: the bundler and libraries schedule their own.
+const fromUser = () => String(new Error().stack).includes("/App.tsx");
+const live: { intervals: Set<number>; listeners: Map<string, { label: string; off: () => void }> } =
+  (w.__lcpLive = w.__lcpLive || { intervals: new Set(), listeners: new Map() });
+if (!w.__lcpLiveHooked) {
+  w.__lcpLiveHooked = true;
+  const setI = window.setInterval;
+  const clearI = window.clearInterval;
+  w.setInterval = (...args: any[]) => {
+    const id = (setI as any).apply(window, args);
+    if (fromUser()) live.intervals.add(id);
+    return id;
+  };
+  w.clearInterval = (id?: number) => {
+    live.intervals.delete(id as number);
+    clearI.call(window, id);
+  };
+  let nextListener = 0;
+  const ids = new WeakMap<object, number>();
+  const keyOf = (name: string, type: string, listener: any, options: any) => {
+    if (!listener) return "";
+    if (!ids.has(listener)) ids.set(listener, ++nextListener);
+    const capture = typeof options === "boolean" ? options : Boolean(options && options.capture);
+    return name + " '" + type + "' " + ids.get(listener) + (capture ? " capture" : "");
+  };
+  ([[window, "window"], [document, "document"]] as const).forEach(([target, name]) => {
+    const add = target.addEventListener;
+    const remove = target.removeEventListener;
+    target.addEventListener = function (this: EventTarget, type: string, listener: any, options?: any) {
+      const key = keyOf(name, type, listener, options);
+      // once and signal listeners go away without removeEventListener.
+      if (key && !(options && (options.once || options.signal)) && fromUser()) {
+        live.listeners.set(key, {
+          label: name + " 의 '" + type + "' 리스너",
+          off: () => remove.call(target, type, listener, options),
+        });
+      }
+      return add.call(this, type, listener, options);
+    } as any;
+    target.removeEventListener = function (this: EventTarget, type: string, listener: any, options?: any) {
+      live.listeners.delete(keyOf(name, type, listener, options));
+      return remove.call(this, type, listener, options);
+    } as any;
+  });
+}
+
 // Fake timers: a virtual clock for setTimeout / setInterval / Date.now.
 // While they are on, advance time inside a synchronous act(() => advanceTimers(ms)).
 const real = {
@@ -68,7 +116,7 @@ const real = {
   now: Date.now,
 };
 
-type Timer = { at: number; run: () => void; every?: number };
+type Timer = { at: number; run: () => void; every?: number; user: boolean };
 let clock: { now: number; nextId: number; timers: Map<number, Timer> } | null = null;
 
 export function useFakeTimers() {
@@ -77,7 +125,7 @@ export function useFakeTimers() {
   const add = (every: boolean) => (run: (...args: any[]) => void, ms = 0, ...args: any[]) => {
     const id = ++c.nextId;
     const delay = Math.max(every ? 1 : 0, Number(ms) || 0);
-    c.timers.set(id, { at: c.now + delay, run: () => run(...args), every: every ? delay : undefined });
+    c.timers.set(id, { at: c.now + delay, run: () => run(...args), every: every ? delay : undefined, user: fromUser() });
     return id;
   };
   const remove = (id?: number) => {
@@ -123,11 +171,32 @@ export function useRealTimers() {
   Date.now = real.now;
 }
 
+// React reports dev-only problems (missing key, controlled/uncontrolled switch, ...)
+// through console.error instead of throwing, so they are collected here and graded.
+const warnings: Set<string> = (w.__lcpWarnings = w.__lcpWarnings || new Set());
+if (!w.__lcpConsoleHooked) {
+  w.__lcpConsoleHooked = true;
+  const original = console.error;
+  console.error = (...args: any[]) => {
+    const [format, ...rest] = args;
+    // act() warnings come from how the checks drive the component, not from the user's code.
+    if (typeof format === "string" && !format.includes("not wrapped in act")) {
+      let i = 0;
+      const text = format.replace(/%[sdo]/g, () => String(rest[i++] ?? ""));
+      warnings.add(text.split("\\n")[0].trim());
+    }
+    original.apply(console, args);
+  };
+}
+
 const TIMEOUT_MS = 5000;
 
 export async function runAll(cleanup: () => void): Promise<TestResult[]> {
   const results: TestResult[] = [];
+  warnings.clear();
   for (const [name, run] of Array.from(registry)) {
+    const intervalsBefore = new Set(live.intervals);
+    const listenersBefore = new Set(live.listeners.keys());
     try {
       await Promise.race([
         Promise.resolve().then(run),
@@ -140,12 +209,34 @@ export async function runAll(cleanup: () => void): Promise<TestResult[]> {
       const message = String((error && error.message) || error).split("\\n\\n")[0];
       results.push({ name, ok: false, message: message.slice(0, 500) });
     } finally {
-      useRealTimers();
+      // Unmount while fake timers are still on, so effect cleanups clear the fake timers.
       try {
         cleanup();
       } catch {}
+      const leak = (what: string) => warnings.add("언마운트 후에도 " + what + " 이(가) 정리되지 않았다");
+      if (clock) {
+        clock.timers.forEach((timer) => timer.user && timer.every && leak("setInterval"));
+      }
+      live.intervals.forEach((id) => {
+        if (intervalsBefore.has(id)) return;
+        leak("setInterval");
+        w.clearInterval(id);
+      });
+      live.listeners.forEach((entry, key) => {
+        if (listenersBefore.has(key)) return;
+        leak(entry.label);
+        entry.off();
+        live.listeners.delete(key);
+      });
+      useRealTimers();
     }
   }
+  const title = "React 경고·정리 누락이 없다";
+  results.push(
+    warnings.size === 0
+      ? { name: title, ok: true }
+      : { name: title, ok: false, message: Array.from(warnings).join("\\n").slice(0, 500) }
+  );
   return results;
 }
 `;
