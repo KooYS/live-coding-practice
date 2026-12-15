@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   SandpackCodeEditor,
+  SandpackConsole,
   SandpackPreview,
   SandpackProvider,
   useSandpack,
@@ -281,6 +282,10 @@ function Session({ problem, onReset }: { problem: Problem; onReset: () => void }
             showOpenInCodeSandbox={false}
             showRefreshButton={false}
             style={{ flex: 1, minHeight: 0 }}
+          />
+          <SandpackConsole
+            resetOnPreviewRestart
+            className="h-40 shrink-0 border-t border-black/10 dark:border-white/15"
           />
         </section>
 
