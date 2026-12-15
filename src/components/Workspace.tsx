@@ -280,13 +280,13 @@ function Session({ problem, onReset }: { problem: Problem; onReset: () => void }
         <section ref={previewRef} className={panel("preview") + " lg:border-b lg:border-black/10 dark:lg:border-white/15"}>
           <SandpackPreview
             showOpenInCodeSandbox={false}
-            showRefreshButton={false}
+            showRefreshButton
             style={{ flex: 1, minHeight: 0 }}
           />
-          <SandpackConsole
-            resetOnPreviewRestart
-            className="h-40 shrink-0 border-t border-black/10 dark:border-white/15"
-          />
+          {/* Sandpack sizes its console to fill the parent, so the wrapper sets the height. */}
+          <div className="h-40 shrink-0 border-t border-black/10 dark:border-white/15">
+            <SandpackConsole resetOnPreviewRestart style={{ height: "100%" }} />
+          </div>
         </section>
 
         <section className={panel("result") + " overflow-y-auto p-4"} aria-live="polite">
