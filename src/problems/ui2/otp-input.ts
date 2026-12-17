@@ -41,12 +41,22 @@ const values = () => [1, 2, 3, 4, 5, 6].map((n) => box(n).value);
 const type = (n: number, value: string) => fireEvent.change(box(n), { target: { value } });
 const status = () => screen.queryByRole("status");
 
+// The preview runs in a cross-origin iframe, where Chrome ignores focus() until the user
+// interacts with it, so document.activeElement cannot be trusted. Record focus() calls instead.
+let lastFocused: Element | null = null;
+const realFocus = HTMLElement.prototype.focus;
+HTMLElement.prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
+  lastFocused = this;
+  return realFocus.call(this, options);
+};
+const focused = () => lastFocused;
+
 test("숫자를 입력하면 다음 칸으로 포커스가 옮겨진다", () => {
   render(<App />);
   box(1).focus();
   type(1, "3");
   expect(box(1).value).toBe("3");
-  expect(document.activeElement).toBe(box(2));
+  expect(focused()).toBe(box(2));
 });
 
 test("숫자가 아닌 글자는 무시한다", () => {
@@ -54,7 +64,7 @@ test("숫자가 아닌 글자는 무시한다", () => {
   box(1).focus();
   type(1, "a");
   expect(box(1).value).toBe("");
-  expect(document.activeElement).toBe(box(1));
+  expect(focused()).toBe(box(1));
 });
 
 test("숫자가 있는 칸에 새로 입력하면 바뀐다", () => {
@@ -71,7 +81,7 @@ test("빈 칸에서 Backspace 는 이전 칸을 비우고 이동한다", () => {
   box(3).focus();
   fireEvent.keyDown(box(3), { key: "Backspace", code: "Backspace" });
   expect(values()).toEqual(["1", "", "", "", "", ""]);
-  expect(document.activeElement).toBe(box(2));
+  expect(focused()).toBe(box(2));
 });
 
 test("숫자가 있는 칸에서 Backspace 는 그 칸만 지운다", () => {
@@ -81,12 +91,15 @@ test("숫자가 있는 칸에서 Backspace 는 그 칸만 지운다", () => {
   box(2).focus();
   fireEvent.keyDown(box(2), { key: "Backspace", code: "Backspace" });
   expect(values()).toEqual(["1", "", "", "", "", ""]);
-  expect(document.activeElement).toBe(box(2));
+  expect(focused()).toBe(box(2));
 });
 
 test("붙여넣으면 숫자만 골라 첫 칸부터 채운다", () => {
   render(<App />);
-  fireEvent.paste(box(3), { clipboardData: { getData: () => "12-34 56789" } });
+  // Chrome's ClipboardEvent constructor only takes a real DataTransfer, so attach a stub.
+  const paste = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(paste, "clipboardData", { value: { getData: () => "12-34 56789" } });
+  fireEvent(box(3), paste);
   expect(values()).toEqual(["1", "2", "3", "4", "5", "6"]);
 });
 
@@ -110,7 +123,19 @@ export default function App() {
     setDigits((prev) => prev.map((d, j) => (j === i ? value : d)));
   }
 
+  // Fills from the first box; used by paste and by SMS autofill, which puts the
+  // whole code into one box as a single change.
+  function fill(text: string) {
+    const code = text.replace(/[^0-9]/g, "").slice(0, LENGTH);
+    if (!code) return;
+    setDigits(Array.from({ length: LENGTH }, (_, i) => code[i] || ""));
+    inputs.current[Math.min(code.length, LENGTH - 1)]?.focus();
+  }
+
   function onChange(i: number, value: string) {
+    // Mobile keyboards and cut can empty a box without a Backspace keydown.
+    if (value === "") return setAt(i, "");
+    if (value.length > 2) return fill(value);
     const digit = value.slice(-1);
     if (!/^[0-9]$/.test(digit)) return;
     setAt(i, digit);
@@ -130,10 +155,7 @@ export default function App() {
 
   function onPaste(event: React.ClipboardEvent<HTMLInputElement>) {
     event.preventDefault();
-    const pasted = event.clipboardData.getData("text").replace(/[^0-9]/g, "").slice(0, LENGTH);
-    if (!pasted) return;
-    setDigits(Array.from({ length: LENGTH }, (_, i) => pasted[i] || ""));
-    inputs.current[Math.min(pasted.length, LENGTH - 1)]?.focus();
+    fill(event.clipboardData.getData("text"));
   }
 
   const code = digits.join("");
@@ -148,6 +170,7 @@ export default function App() {
           }}
           aria-label={i + 1 + "번째 숫자"}
           inputMode="numeric"
+          autoComplete="one-time-code"
           value={digit}
           onChange={(event) => onChange(i, event.target.value)}
           onKeyDown={(event) => onKeyDown(i, event)}
