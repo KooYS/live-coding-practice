@@ -33,6 +33,7 @@ import { moreBugfixProblems } from "./bugfix/more";
 import { jsProblems } from "./js";
 import { ui2Problems } from "./ui2";
 import { hookProblems } from "./hooks";
+import { patternProblems } from "./patterns";
 
 // Within a category, problems are listed from easier to harder.
 export const problems: Problem[] = [
@@ -67,6 +68,7 @@ export const problems: Problem[] = [
   cart,
   ...ui2Problems,
   ...hookProblems,
+  ...patternProblems,
   ...jsProblems,
   ...bugfixProblems,
   ...moreBugfixProblems,
@@ -79,6 +81,7 @@ export const categories: Category[] = [
   "UI 컴포넌트",
   "폼",
   "구조",
+  "디자인 패턴",
   "JavaScript 구현",
   "버그 수정",
 ];

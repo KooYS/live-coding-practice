@@ -6,7 +6,8 @@ export type Category =
   | "폼"
   | "구조"
   | "JavaScript 구현"
-  | "버그 수정";
+  | "버그 수정"
+  | "디자인 패턴";
 
 export type Problem = {
   id: string;
