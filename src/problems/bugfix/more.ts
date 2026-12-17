@@ -266,7 +266,14 @@ export default function App({ fetchItems = defaultFetchItems }: Props) {
   // "query" was a new object on every render, so the dependency always changed:
   // fetch -> setItems -> render -> new query -> fetch again. Depend on the primitive instead.
   useEffect(() => {
-    fetchItems({ page, size: 3 }).then(setItems);
+    // A slow answer for an old page must not overwrite the current one.
+    let ignore = false;
+    fetchItems({ page, size: 3 }).then((next) => {
+      if (!ignore) setItems(next);
+    });
+    return () => {
+      ignore = true;
+    };
   }, [page, fetchItems]);
 
   return (
@@ -350,23 +357,32 @@ test("3초 안에 고치면 고친 내용이 전송된다", () => {
   expect(sent()!.textContent).toBe("전송됨: 안녕하세요");
 });
 `,
-  solution: `import { useRef, useState } from "react";
+  solution: `import { useEffect, useRef, useState } from "react";
 
 export default function App() {
   const [text, setText] = useState("");
   const [sent, setSent] = useState<string | null>(null);
+  // The timeout callback closed over "text" from the render where the button was clicked.
+  // A ref is one shared box, so reading it later gives the newest value.
+  // It is written in the event handler, not during render: render must stay pure.
   const latestText = useRef(text);
-  latestText.current = text;
+  const timer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  function change(value: string) {
+    latestText.current = value;
+    setText(value);
+  }
 
   function sendLater() {
-    // The timeout callback closed over "text" from the render where the button was clicked.
-    // A ref is one shared box, so reading it later gives the newest value.
-    setTimeout(() => setSent(latestText.current), 3000);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setSent(latestText.current), 3000);
   }
 
   return (
     <div>
-      <input aria-label="메시지" value={text} onChange={(event) => setText(event.target.value)} />
+      <input aria-label="메시지" value={text} onChange={(event) => change(event.target.value)} />
       <button onClick={sendLater}>보내기</button>
       {sent !== null && <p data-testid="sent">전송됨: {sent}</p>}
     </div>
@@ -922,22 +938,26 @@ test("좋아요를 누르면 올라가고, 닫으면 처음으로 돌아간다",
 `,
   solution: `import { useState } from "react";
 
+// Hooks must run in the same order on every render. Before, useState(0) ran only
+// after open became true, so React saw one more hook than last time and threw.
+// The details get their own component: its hook always runs, and its state resets
+// to 0 each time it opens because closing unmounts it.
+function Details({ onClose }: { onClose: () => void }) {
+  const [likes, setLikes] = useState(0);
+  return (
+    <div>
+      <button onClick={() => setLikes((n) => n + 1)}>좋아요 {likes}</button>
+      <button onClick={onClose}>닫기</button>
+    </div>
+  );
+}
+
 export default function App() {
   const [open, setOpen] = useState(false);
-  // Hooks must run in the same order on every render. Before, useState(0) ran only
-  // after open became true, so React saw one more hook than last time and threw.
-  const [likes, setLikes] = useState(0);
-
   if (!open) {
     return <button onClick={() => setOpen(true)}>상세 보기</button>;
   }
-
-  return (
-    <div>
-      <button onClick={() => setLikes(likes + 1)}>좋아요 {likes}</button>
-      <button onClick={() => setOpen(false)}>닫기</button>
-    </div>
-  );
+  return <Details onClose={() => setOpen(false)} />;
 }
 `,
 };

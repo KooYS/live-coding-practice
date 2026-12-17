@@ -109,22 +109,32 @@ export default function App() {
   const [items, setItems] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
-  const [loading, setLoading] = useState(false);
+  // The first page starts loading on mount, so the first paint already shows it.
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  // Bumped by "다시 시도" to run the effect again for the same page.
+  const [retry, setRetry] = useState(0);
 
+  // loading 과 failed 는 요청을 시작하는 클릭 핸들러에서 켜고, 이펙트는 요청만 보낸다.
   useEffect(() => {
     let ignore = false;
-    setLoading(true);
-    fetchItems(page).then((result) => {
-      if (ignore) return;
-      setItems((prev) => [...prev, ...result.items]);
-      setHasMore(result.hasMore);
-      setLoading(false);
-    });
+    fetchItems(page)
+      .then((result) => {
+        if (ignore) return;
+        setItems((prev) => [...prev, ...result.items]);
+        setHasMore(result.hasMore);
+      })
+      .catch(() => {
+        if (!ignore) setFailed(true);
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
     // StrictMode 에서 이펙트가 두 번 실행돼도 첫 페이지가 두 번 붙지 않게 한다.
     return () => {
       ignore = true;
     };
-  }, [page]);
+  }, [page, retry]);
 
   return (
     <div>
@@ -134,8 +144,26 @@ export default function App() {
         ))}
       </ul>
       {loading && <p>불러오는 중...</p>}
-      {hasMore ? (
-        <button disabled={loading} onClick={() => setPage((p) => p + 1)}>
+      {failed ? (
+        <p role="alert">
+          불러오지 못했습니다 <button
+            onClick={() => {
+              setFailed(false);
+              setLoading(true);
+              setRetry((n) => n + 1);
+            }}
+          >
+            다시 시도
+          </button>
+        </p>
+      ) : hasMore ? (
+        <button
+          disabled={loading}
+          onClick={() => {
+            setLoading(true);
+            setPage((p) => p + 1);
+          }}
+        >
           더보기
         </button>
       ) : (

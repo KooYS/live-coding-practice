@@ -103,32 +103,41 @@ test("리셋하면 모두 처음으로 돌아가고 멈춘다", () => {
   expect(time()).toBe("0.0");
 });
 `,
-  solution: `import { useEffect, useState } from "react";
+  solution: `import { useEffect, useRef, useState } from "react";
 
 export default function App() {
-  // Counting whole tenths avoids floating point drift from adding 0.1.
-  const [tenths, setTenths] = useState(0);
+  const [elapsed, setElapsed] = useState(0); // ms
   const [running, setRunning] = useState(false);
   const [laps, setLaps] = useState<string[]>([]);
+  // Time comes from the clock, not from counting ticks: intervals run late in
+  // background tabs or on a busy main thread, and the drift would add up.
+  const startedAt = useRef(0);
 
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(() => setTenths((value) => value + 1), 100);
+    const id = setInterval(() => setElapsed(Date.now() - startedAt.current), 100);
     return () => clearInterval(id);
   }, [running]);
 
-  const time = (tenths / 10).toFixed(1);
+  const time = (Math.floor(elapsed / 100) / 10).toFixed(1);
+
+  function start() {
+    if (running) return;
+    // Resume from where it stopped.
+    startedAt.current = Date.now() - elapsed;
+    setRunning(true);
+  }
 
   function reset() {
     setRunning(false);
-    setTenths(0);
+    setElapsed(0);
     setLaps([]);
   }
 
   return (
     <div>
       <p data-testid="time">{time}</p>
-      <button onClick={() => setRunning(true)}>시작</button>
+      <button onClick={start}>시작</button>
       <button onClick={() => setRunning(false)}>정지</button>
       <button onClick={() => setLaps((list) => [...list, time])}>랩</button>
       <button onClick={reset}>리셋</button>

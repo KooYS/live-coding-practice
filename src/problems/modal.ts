@@ -77,15 +77,22 @@ test("닫은 뒤 다시 열 수 있다", () => {
   expect(dialog()).toBeTruthy();
 });
 `,
-  solution: `import { useEffect, useState } from "react";
+  solution: `import { useEffect, useRef, useState } from "react";
 
 export default function App() {
   const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+
+  function close() {
+    setOpen(false);
+    // Send keyboard users back to where they were.
+    opener.current?.focus();
+  }
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") close();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
@@ -93,11 +100,16 @@ export default function App() {
 
   return (
     <div>
-      <button onClick={() => setOpen(true)}>열기</button>
+      <button ref={opener} onClick={() => setOpen(true)}>
+        열기
+      </button>
       {open && (
         <div
           data-testid="backdrop"
-          onClick={() => setOpen(false)}
+          // Only a click on the backdrop itself closes; clicks inside bubble up with another target.
+          onClick={(event) => {
+            if (event.target === event.currentTarget) close();
+          }}
           style={{
             position: "fixed",
             inset: 0,
@@ -109,11 +121,14 @@ export default function App() {
           <div
             role="dialog"
             aria-modal="true"
-            onClick={(event) => event.stopPropagation()}
+            aria-labelledby="modal-title"
             style={{ background: "white", padding: 24, borderRadius: 8 }}
           >
-            <p>모달 내용</p>
-            <button onClick={() => setOpen(false)}>닫기</button>
+            <p id="modal-title">모달 내용</p>
+            {/* Move focus into the dialog when it opens. */}
+            <button autoFocus onClick={close}>
+              닫기
+            </button>
           </div>
         </div>
       )}

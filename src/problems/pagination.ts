@@ -94,22 +94,26 @@ type Props = { items?: string[]; pageSize?: number };
 export default function App({ items = ITEMS, pageSize = 5 }: Props) {
   const [page, setPage] = useState(1);
   const total = Math.max(1, Math.ceil(items.length / pageSize));
-  const visible = items.slice((page - 1) * pageSize, page * pageSize);
+  // items or pageSize can shrink while on a later page; clamp in render, no effect needed.
+  const current = Math.min(page, total);
+  const start = (current - 1) * pageSize;
+  const visible = items.slice(start, start + pageSize);
 
   return (
     <div>
       <ul>
-        {visible.map((item) => (
-          <li key={item}>{item}</li>
+        {visible.map((item, i) => (
+          // Items may repeat; the position in the whole list is unique and never reorders.
+          <li key={start + i}>{item}</li>
         ))}
       </ul>
-      <button disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
+      <button disabled={current === 1} onClick={() => setPage(current - 1)}>
         이전
       </button>
       <span data-testid="page">
-        {page} / {total}
+        {current} / {total}
       </span>
-      <button disabled={page === total} onClick={() => setPage((p) => p + 1)}>
+      <button disabled={current === total} onClick={() => setPage(current + 1)}>
         다음
       </button>
     </div>

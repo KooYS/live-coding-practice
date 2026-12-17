@@ -99,6 +99,7 @@ export default function App() {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const wrapper = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -106,8 +107,11 @@ export default function App() {
       if (!wrapper.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      trigger.current?.focus();
     };
+    // mousedown, not click: it fires before focus moves, and a drag that ends outside does not count.
     document.addEventListener("mousedown", onMouseDown);
     document.addEventListener("keydown", onKeyDown);
     return () => {
@@ -119,7 +123,12 @@ export default function App() {
   return (
     <div>
       <div ref={wrapper} style={{ display: "inline-block", position: "relative" }}>
-        <button aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        <button
+          ref={trigger}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+        >
           메뉴
         </button>
         {open && (

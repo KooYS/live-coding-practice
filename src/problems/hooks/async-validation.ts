@@ -141,7 +141,7 @@ test("가입을 누르면 onSubmit 에 아이디를 넘긴다", async () => {
   expect(onSubmit).toHaveBeenCalledWith("kimc");
 });
 `,
-  solution: `import { useEffect, useState } from "react";
+  solution: `import { useEffect, useRef, useState } from "react";
 
 type Props = {
   checkUsername: (name: string) => Promise<boolean>;
@@ -151,15 +151,26 @@ type Props = {
 export default function App({ checkUsername, onSubmit }: Props) {
   const [name, setName] = useState("");
   // 결과를 어떤 값에 대한 것인지와 함께 저장하면 값이 바뀌는 순간 옛 결과를 쓰지 않는다.
-  const [result, setResult] = useState<{ name: string; ok: boolean } | null>(null);
+  // ok 가 null 이면 확인하지 못한 것(요청 실패)이다.
+  const [result, setResult] = useState<{ name: string; ok: boolean | null } | null>(null);
+  // 부모가 인라인 함수를 넘겨도 렌더마다 타이머가 다시 시작되지 않도록 최신 함수를 ref 에 둔다.
+  const latestCheck = useRef(checkUsername);
+  useEffect(() => {
+    latestCheck.current = checkUsername;
+  });
 
   useEffect(() => {
     if (name.length < 3) return;
     let ignore = false;
     const id = setTimeout(() => {
-      checkUsername(name).then((ok) => {
-        if (!ignore) setResult({ name, ok });
-      });
+      latestCheck.current(name).then(
+        (ok) => {
+          if (!ignore) setResult({ name, ok });
+        },
+        () => {
+          if (!ignore) setResult({ name, ok: null });
+        }
+      );
     }, 500);
     return () => {
       ignore = true;
@@ -175,9 +186,11 @@ export default function App({ checkUsername, onSubmit }: Props) {
         ? "3자 이상 입력하세요"
         : checked === null
           ? "확인 중..."
-          : checked.ok
-            ? "사용 가능한 아이디입니다"
-            : "이미 사용 중인 아이디입니다";
+          : checked.ok === null
+            ? "확인하지 못했습니다. 다시 입력해 주세요"
+            : checked.ok
+              ? "사용 가능한 아이디입니다"
+              : "이미 사용 중인 아이디입니다";
 
   return (
     <form
@@ -188,7 +201,7 @@ export default function App({ checkUsername, onSubmit }: Props) {
     >
       <input placeholder="아이디" value={name} onChange={(e) => setName(e.target.value)} />
       <p data-testid="message">{message}</p>
-      <button type="submit" disabled={!(checked && checked.ok)}>
+      <button type="submit" disabled={checked?.ok !== true}>
         가입
       </button>
     </form>

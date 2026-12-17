@@ -114,7 +114,7 @@ test("Esc 는 목록만 닫고, 다시 입력하면 열린다", () => {
   expect(options()).toEqual(["Grape"]);
 });
 `,
-  solution: `import { useState } from "react";
+  solution: `import { useId, useState } from "react";
 
 const FRUITS = ["Apple", "Apricot", "Banana", "Blueberry", "Cherry", "Grape", "Pineapple"];
 
@@ -122,6 +122,9 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  // useId keeps ids unique when the component is rendered more than once.
+  const listId = useId();
+  const optionId = (i: number) => listId + "-" + i;
 
   const matches = query ? FRUITS.filter((f) => f.toLowerCase().includes(query.toLowerCase())) : [];
   const showList = open && matches.length > 0;
@@ -155,7 +158,9 @@ export default function App() {
         role="combobox"
         aria-label="과일 검색"
         aria-expanded={showList}
-        aria-controls="fruit-list"
+        aria-controls={showList ? listId : undefined}
+        // Focus stays in the input; this tells screen readers which option is highlighted.
+        aria-activedescendant={showList && active >= 0 ? optionId(active) : undefined}
         value={query}
         onChange={(event) => {
           setQuery(event.target.value);
@@ -165,10 +170,11 @@ export default function App() {
         onKeyDown={onKeyDown}
       />
       {showList && (
-        <ul role="listbox" id="fruit-list">
+        <ul role="listbox" id={listId}>
           {matches.map((fruit, i) => (
             <li
               key={fruit}
+              id={optionId(i)}
               role="option"
               aria-selected={i === active}
               onClick={() => choose(fruit)}

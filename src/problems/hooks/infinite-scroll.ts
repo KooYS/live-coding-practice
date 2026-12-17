@@ -164,14 +164,23 @@ export default function App({ loadPage }: Props) {
   const busy = useRef(false);
   const finished = useRef(false);
   const sentinel = useRef<HTMLDivElement>(null);
+  const observer = useRef<IntersectionObserver | null>(null);
+  const [failed, setFailed] = useState(false);
+  // 부모가 loadPage 를 인라인 함수로 넘겨도 loadNext 가 바뀌지 않도록 최신 함수를 ref 에 둔다.
+  // (loadNext 가 바뀌면 아래 이펙트가 다시 돌아 다음 페이지를 저절로 부른다.)
+  const latestLoadPage = useRef(loadPage);
+  useEffect(() => {
+    latestLoadPage.current = loadPage;
+  });
 
   const loadNext = useCallback(async () => {
     if (busy.current || finished.current) return;
     busy.current = true;
     setLoading(true);
+    setFailed(false);
     try {
       const next = page.current + 1;
-      const result = await loadPage(next);
+      const result = await latestLoadPage.current(next);
       page.current = next;
       if (result.length === 0) {
         finished.current = true;
@@ -179,22 +188,35 @@ export default function App({ loadPage }: Props) {
       } else {
         setItems((prev) => [...prev, ...result]);
       }
+    } catch {
+      setFailed(true);
     } finally {
       busy.current = false;
       setLoading(false);
+      // observer 는 보이는 상태가 "바뀔 때만" 알린다. 한 페이지가 화면을 다 채우지 못해
+      // sentinel 이 계속 보이면 다시 알리지 않으므로, 다시 감시를 걸어 지금 상태를 받는다.
+      const el = sentinel.current;
+      if (el && observer.current && !finished.current) {
+        observer.current.unobserve(el);
+        observer.current.observe(el);
+      }
     }
-  }, [loadPage]);
+  }, []);
 
   useEffect(() => {
+    // 마운트 때 첫 페이지 요청을 시작한다. 여기서 켜는 loading 은 외부 요청의 시작이라
+    // "이펙트 안 setState" 규칙의 예외에 해당한다.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadNext();
   }, [loadNext]);
 
   useEffect(() => {
-    const observer = new IntersectionObserver((entries) => {
+    const o = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) loadNext();
     });
-    if (sentinel.current) observer.observe(sentinel.current);
-    return () => observer.disconnect();
+    observer.current = o;
+    if (sentinel.current) o.observe(sentinel.current);
+    return () => o.disconnect();
   }, [loadNext]);
 
   return (
@@ -206,6 +228,11 @@ export default function App({ loadPage }: Props) {
       </ul>
       {loading && <p>불러오는 중...</p>}
       {done && <p>마지막입니다</p>}
+      {failed && (
+        <p role="alert">
+          불러오지 못했습니다 <button onClick={loadNext}>다시 시도</button>
+        </p>
+      )}
       <div ref={sentinel} data-testid="sentinel" />
     </div>
   );

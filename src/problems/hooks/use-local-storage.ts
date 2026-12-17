@@ -110,7 +110,7 @@ test("같은 key 의 storage 이벤트가 오면 값을 바꾸고, 다른 key �
   expect(probe()).toBe("42");
 });
 `,
-  solution: `import { useEffect, useState } from "react";
+  solution: `import { useCallback, useEffect, useState } from "react";
 
 function parse<T>(raw: string | null, fallback: T): T {
   if (raw === null) return fallback;
@@ -121,23 +121,43 @@ function parse<T>(raw: string | null, fallback: T): T {
   }
 }
 
+// 서버 렌더링에는 localStorage 가 없다.
+const read = <T,>(key: string, fallback: T) =>
+  typeof window === "undefined" ? fallback : parse(localStorage.getItem(key), fallback);
+
 export function useLocalStorage<T>(key: string, initial: T) {
-  const [value, setValue] = useState<T>(() => parse(localStorage.getItem(key), initial));
+  // 값을 그 값의 key 와 함께 둔다. key 가 바뀌면 렌더 중에 새 key 를 읽는다.
+  // (값만 두면 옛 key 의 값이 새 key 에 저장되어 새 key 의 데이터를 덮어쓴다.)
+  const [stored, setStored] = useState(() => ({ key, value: read(key, initial) }));
+  if (stored.key !== key) setStored({ key, value: read(key, initial) });
 
   useEffect(() => {
-    localStorage.setItem(key, JSON.stringify(value));
-  }, [key, value]);
+    try {
+      localStorage.setItem(stored.key, JSON.stringify(stored.value));
+    } catch {
+      // 저장 공간이 가득 찼거나 막혀 있으면 메모리 값만 유지한다.
+    }
+  }, [stored]);
+
+  const setValue = useCallback((next: T | ((prev: T) => T)) => {
+    setStored((prev) => ({
+      key: prev.key,
+      value: typeof next === "function" ? (next as (prev: T) => T)(prev.value) : next,
+    }));
+  }, []);
 
   // storage 이벤트는 다른 탭에서 값을 바꿨을 때 온다.
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key === key) setValue((prev) => parse(event.newValue, prev));
+      if (event.key !== key) return;
+      // 다른 탭에서 지우면 newValue 가 null 이므로 initial 로 돌아간다.
+      setStored({ key, value: parse(event.newValue, initial) });
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [key]);
+  }, [key, initial]);
 
-  return [value, setValue] as const;
+  return [stored.value, setValue] as const;
 }
 
 export default function App() {

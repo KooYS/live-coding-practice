@@ -125,20 +125,31 @@ test("빈 배열이면 [] 로 이행한다", async () => {
     const results: T[] = new Array(tasks.length);
     let next = 0;
     let done = 0;
+    let failed = false;
     if (tasks.length === 0) return resolve(results);
 
     const startNext = () => {
-      if (next >= tasks.length) return;
+      // After a failure the pool is already rejected; do not start the rest.
+      if (failed || next >= tasks.length) return;
       const index = next++;
-      tasks[index]().then((result) => {
-        results[index] = result;
-        done += 1;
-        if (done === tasks.length) resolve(results);
-        else startNext();
-      }, reject);
+      // Promise.resolve().then(...) turns a task that throws synchronously into a rejection.
+      Promise.resolve()
+        .then(() => tasks[index]())
+        .then(
+          (result) => {
+            results[index] = result;
+            done += 1;
+            if (done === tasks.length) resolve(results);
+            else startNext();
+          },
+          (error) => {
+            failed = true;
+            reject(error);
+          }
+        );
     };
 
-    for (let i = 0; i < Math.min(limit, tasks.length); i++) startNext();
+    for (let i = 0; i < Math.min(Math.max(limit, 1), tasks.length); i++) startNext();
   });
 }
 

@@ -69,7 +69,7 @@ test("다른 탭으로 옮겨 다닐 수 있다", () => {
   expect(panels()[0].textContent).toBe("소개 내용입니다");
 });
 `,
-  solution: `import { useState } from "react";
+  solution: `import { useRef, useState } from "react";
 
 const TABS = [
   { id: "intro", label: "소개", content: "소개 내용입니다" },
@@ -80,22 +80,41 @@ const TABS = [
 export default function App() {
   const [activeId, setActiveId] = useState(TABS[0].id);
   const active = TABS.find((tab) => tab.id === activeId) ?? TABS[0];
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+
+  // Arrow keys move between tabs; only the selected tab is in the Tab order.
+  function onKeyDown(event: React.KeyboardEvent) {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    const index = TABS.findIndex((tab) => tab.id === activeId);
+    const next = (index + step + TABS.length) % TABS.length;
+    setActiveId(TABS[next].id);
+    buttons.current[next]?.focus();
+  }
 
   return (
     <div>
-      <div role="tablist">
-        {TABS.map((tab) => (
+      <div role="tablist" onKeyDown={onKeyDown}>
+        {TABS.map((tab, i) => (
           <button
             key={tab.id}
+            ref={(el) => {
+              buttons.current[i] = el;
+            }}
             role="tab"
+            id={"tab-" + tab.id}
+            aria-controls={"panel-" + tab.id}
             aria-selected={tab.id === activeId}
+            tabIndex={tab.id === activeId ? 0 : -1}
             onClick={() => setActiveId(tab.id)}
           >
             {tab.label}
           </button>
         ))}
       </div>
-      <div role="tabpanel">{active.content}</div>
+      <div role="tabpanel" id={"panel-" + active.id} aria-labelledby={"tab-" + active.id}>
+        {active.content}
+      </div>
     </div>
   );
 }

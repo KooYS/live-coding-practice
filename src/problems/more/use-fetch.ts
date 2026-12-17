@@ -118,12 +118,29 @@ test("실패한 key 는 캐시하지 않아 다시 요청한다", async () => {
   expect(working).toHaveBeenCalledTimes(1);
 });
 `,
-  solution: `import { useEffect, useState } from "react";
+  solution: `import { useEffect, useRef, useState } from "react";
 
 type Result<T> = { data: T | null; loading: boolean; error: boolean };
 
 // Shared by every component that uses the hook.
 const cache = new Map<string, unknown>();
+// Requests in flight, so two components asking for the same key share one call.
+const inflight = new Map<string, Promise<unknown>>();
+
+function load<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
+  let request = inflight.get(key) as Promise<T> | undefined;
+  if (!request) {
+    request = fetcher()
+      .then((data) => {
+        cache.set(key, data);
+        return data;
+      })
+      // A failed key is not cached, so the next use tries again.
+      .finally(() => inflight.delete(key));
+    inflight.set(key, request);
+  }
+  return request;
+}
 
 function fromCache<T>(key: string): Result<T> {
   return cache.has(key)
@@ -134,13 +151,18 @@ function fromCache<T>(key: string): Result<T> {
 export function useFetch<T>(key: string, fetcher: () => Promise<T>): Result<T> {
   // The result is stored with its key, so a result for an old key is never shown.
   const [settled, setSettled] = useState<{ key: string; result: Result<T> } | null>(null);
+  // The key identifies the request; the latest fetcher is read from a ref so an
+  // inline arrow function neither refetches every render nor goes stale.
+  const latestFetcher = useRef(fetcher);
+  useEffect(() => {
+    latestFetcher.current = fetcher;
+  });
 
   useEffect(() => {
     if (cache.has(key)) return;
     let ignore = false;
-    fetcher()
+    load(key, () => latestFetcher.current())
       .then((data) => {
-        cache.set(key, data);
         if (!ignore) setSettled({ key, result: { data, loading: false, error: false } });
       })
       .catch(() => {
@@ -149,7 +171,6 @@ export function useFetch<T>(key: string, fetcher: () => Promise<T>): Result<T> {
     return () => {
       ignore = true;
     };
-    // fetcher is usually a new function on every render; the key identifies the request.
   }, [key]);
 
   if (cache.has(key)) return fromCache<T>(key);
