@@ -10,6 +10,7 @@ import {
   useSandpack,
 } from "@codesandbox/sandpack-react";
 import type { Problem } from "@/problems/types";
+import Solutions from "@/components/Solutions";
 import { INDEX_TSX, LCP_TS, SANDBOX_DEPENDENCIES } from "@/sandbox/runtime";
 import { clearCode, formatSeconds, loadCode, recordAttempt, saveCode } from "@/lib/progress";
 
@@ -266,11 +267,7 @@ function Session({ problem, onReset }: { problem: Problem; onReset: () => void }
               {showSolution ? "풀이 숨기기" : "풀이 보기"}
             </button>
           </div>
-          {showSolution && (
-            <pre className="mt-3 overflow-x-auto rounded-md bg-neutral-100 p-3 font-mono text-xs leading-relaxed dark:bg-neutral-900">
-              {problem.solution}
-            </pre>
-          )}
+          {showSolution && <Solutions problem={problem} />}
         </section>
 
         <section className={panel("code") + " lg:row-span-2 lg:border-r lg:border-black/10 dark:lg:border-white/15"}>

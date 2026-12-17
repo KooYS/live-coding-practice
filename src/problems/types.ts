@@ -24,4 +24,20 @@ export type Problem = {
   tests: string;
   /** Reference solution. Must pass `tests`. */
   solution: string;
+  /** Alternative answers for different situations, shown in place of `solution`. Each must pass `tests`. */
+  answers?: Answer[];
+  /** Questions an interviewer is likely to ask about the answers. */
+  followUps?: FollowUp[];
 };
+
+export type Answer = {
+  /** Short tab label, e.g. "시간 안에" or "확장 대비". */
+  label: string;
+  /** The situation where this answer is the right choice. */
+  when: string;
+  /** What this answer does differently and why, one short sentence each. */
+  points: string[];
+  code: string;
+};
+
+export type FollowUp = { question: string; answer: string };
